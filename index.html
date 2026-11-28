@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en-NZ">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check an electrical certificate</title>
+<style>
+  :root{--ink:#0f172a;--muted:#475569;--line:#e2e8f0;--good:#166534;--goodbg:#dcfce7;--bad:#991b1b;--badbg:#fee2e2}
+  *{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:#f8fafc}
+  main{max-width:640px;margin:0 auto;padding:24px 18px 48px}h1{font-size:22px;margin:0 0 4px}p{margin:6px 0}.muted{color:var(--muted);font-size:14px}
+  .box{border-radius:14px;padding:16px 18px;margin:18px 0;border:1px solid var(--line);background:#fff}.ok{background:var(--goodbg);border-color:#86efac}.no{background:var(--badbg);border-color:#fca5a5}
+  .ok h2{color:var(--good)}.no h2{color:var(--bad)}h2{font-size:19px;margin:0 0 6px}
+  dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:8px 0 0}dt{color:var(--muted);font-size:14px}dd{margin:0;font-weight:600}
+  textarea{width:100%;min-height:90px;font:14px/1.4 ui-monospace,monospace;border:1px solid #cbd5e1;border-radius:10px;padding:10px}button{font:600 15px system-ui;border:0;border-radius:10px;padding:10px 16px;background:#0f172a;color:#fff;cursor:pointer}
+  code{font-size:13px;background:#f1f5f9;padding:1px 6px;border-radius:6px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Check an electrical certificate</h1>
+  <p class="muted">This page checks the code printed on a certificate. It shows the details as they were when the certificate was signed, so you can compare them with the paper or PDF you were given.</p>
+  <div id="result"></div>
+  <details id="manual"><summary class="muted">Paste a code instead</summary>
+    <p class="muted">Paste the web address from the QR code, or the code itself.</p>
+    <textarea id="paste" aria-label="Certificate code"></textarea>
+    <p><button id="check">Check</button></p>
+  </details>
+  <p class="muted" style="margin-top:28px">What this proves: the details below were signed with the key shown, and haven't been changed since. Ask the electrician which key is theirs if you want to be sure who issued it. It doesn't replace the WorkSafe high-risk database for inspected work.</p>
+</main>
+<script type="module">
+  import { verifyToken, tokenFromUrl, PAYLOAD_KEYS } from './js/certsign.js';
+  const out = document.getElementById('result');
+  const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); Object.assign(e, attrs); for (const k of kids) e.append(k); return e; };
+  async function show(token) {
+    out.textContent = '';
+    if (!token) { out.append(el('div', {className: 'box'}, el('p', {textContent: 'Scan the QR code on a certificate to check it.'}))); return; }
+    const r = await verifyToken(token);
+    const box = el('div', {className: 'box ' + (r.ok ? 'ok' : 'no')});
+    box.append(el('h2', {textContent: r.ok ? 'Genuine: these are the details as signed' : 'This code does not check out'}));
+    if (!r.ok) box.append(el('p', {textContent: r.reason + ' Don\'t rely on the certificate until you\'ve spoken to the electrician who issued it.'}));
+    if (r.payload) {
+      const dl = el('dl');
+      for (const [k, label] of Object.entries(PAYLOAD_KEYS)) { if (k === 'v' || !r.payload[k]) continue; dl.append(el('dt', {textContent: label}), el('dd', {textContent: String(r.payload[k])})); }
+      if (r.keyId) dl.append(el('dt', {textContent: 'Signing key'}), el('dd', {textContent: r.keyId}));
+      box.append(dl);
+      if (r.payload.r) {
+        // the electrician's registration on the EWRB public register (search link, same as the app uses)
+        const q = new URLSearchParams({fname: '', mname: '', lname: '', pname: '', city: '', ltype: '', rclass: '', rnumber: String(r.payload.r), pid: '', btnSearch: 'Search'});
+        box.append(el('p', {}, el('a', {href: 'https://kete.mbie.govt.nz/EW/EWPRSearch/AEWPRSearch/?' + q, target: '_blank', rel: 'noopener', textContent: 'Check ' + (r.payload.i || 'the electrician') + "'s registration and licence on the EWRB public register"})));
+      }
+    }
+    out.append(box);
+  }
+  document.getElementById('check').onclick = () => { const v = document.getElementById('paste').value.trim(); show(tokenFromUrl(v) || v); };
+  const run = () => show(tokenFromUrl(location.href));
+  addEventListener('hashchange', run); run();
+</script>
+</body>
+</html>
