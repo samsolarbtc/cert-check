@@ -48,6 +48,9 @@
   .note{border-radius:10px;padding:14px 16px;margin-bottom:14px;font-weight:600}
   .note.good{background:light-dark(#e3f6ec,#123326);color:var(--good)}.note.bad{background:light-dark(#fde8eb,#3a1820);color:var(--bad)}.note.info{background:light-dark(#e4f3f8,#122b36)}
   .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .prod .chart{width:100%;height:auto;display:block}.prod h3{font-size:15px;margin:14px 0 6px}.prod .dir{display:grid;grid-template-columns:180px 1fr;gap:14px;align-items:center}.prod .compass{width:100%;height:auto}
+  .arrays{list-style:none;padding:0;margin:0}.arrays li{margin:4px 0}.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+  @media (max-width:520px){.prod .dir{grid-template-columns:1fr}.prod .compass{max-width:200px;margin:0 auto}}
   .pay dd{font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .copy{padding:4px 10px;min-height:32px;font-size:13px}
   footer{max-width:760px;margin:0 auto 30px;padding:0 14px;color:var(--muted);font-size:13px}
@@ -104,6 +107,42 @@ function linesTable(d, tt) {
     el('div', {class: 'tot'}, t.gstPct ? [el('div', {}, el('span', {}, 'Subtotal excl. GST'), el('span', {}, nz(t.sub))), el('div', {}, el('span', {}, `GST ${t.gstPct}%`), el('span', {}, nz(t.gst)))] : null,
       el('div', {class: 'grand'}, el('span', {}, t.gstPct ? 'Total incl. GST' : 'Total'), el('span', {}, nz(t.total))),
       d.kind === 'invoice' && t.paid ? [el('div', {}, el('span', {}, 'Paid'), el('span', {}, nz(t.paid))), el('div', {class: 'grand'}, el('span', {}, 'Owing'), el('span', {}, nz(t.owing)))] : null)];
+}
+// The production estimate: a chart of each month (each array in its own colour) and which way the arrays face. Drawn
+// from numbers only.
+const COLOURS = ['#f59e0b', '#0e7490', '#7c3aed', '#16a34a', '#db2777', '#2563eb', '#a16207', '#475569'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const facing = a => ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(((+a % 360) + 360) % 360 / 45) % 8];
+function svg(tag, attrs, ...kids) { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, String(v)); for (const k of kids.flat()) if (k !== null && k !== undefined) e.append(k instanceof Node ? k : String(k)); return e; }
+function productionCard(p) {
+  const n = x => Math.max(0, +x || 0), arrays = (p.arrays || []).filter(a => Array.isArray(a.monthly) && a.monthly.length === 12);
+  if (!Array.isArray(p.monthly) || p.monthly.length !== 12) return null;
+  const W = 420, H = 250, L = 38, T = 10, B = 22, iw = W - L - 4, ih = H - T - B, max = Math.max(...p.monthly.map(n)) * 1.1 || 1, bw = iw / 12, y = v => T + ih - v / max * ih;
+  const step = Math.pow(10, Math.floor(Math.log10(max))), tick = max / step > 5 ? step * 2 : max / step > 2 ? step : step / 2;
+  const chart = svg('svg', {viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Estimated production each month, ${n(p.annual).toLocaleString('en-NZ')} kWh a year`, class: 'chart'});
+  for (let v = 0; v <= max; v += tick) { chart.append(svg('line', {x1: L, x2: W - 8, y1: y(v), y2: y(v), stroke: '#e2e8f0'}), svg('text', {x: L - 5, y: y(v) + 4, 'font-size': 11, 'text-anchor': 'end', fill: '#64748b'}, Math.round(v).toLocaleString('en-NZ'))); }
+  for (let m = 0; m < 12; m++) {
+    let base = 0;
+    const parts = arrays.length > 1 ? arrays.map((a, k) => [n(a.monthly[m]), COLOURS[k % COLOURS.length]]) : [[n(p.monthly[m]), COLOURS[0]]];
+    for (const [v, c] of parts) { chart.append(svg('rect', {x: L + m * bw + bw * 0.16, y: y(base + v), width: bw * 0.68, height: Math.max(0, y(base) - y(base + v)), fill: c})); base += v; }
+    chart.append(svg('text', {x: L + m * bw + bw / 2, y: H - 6, 'font-size': 10.5, 'text-anchor': 'middle', fill: '#334155'}, MONTHS[m]));
+  }
+  // the compass
+  const S = 220, c = S / 2, r = S * 0.36, maxK = Math.max(...(p.arrays || []).map(a => n(a.kwp)), 0.001);
+  const comp = svg('svg', {viewBox: `0 0 ${S} ${S}`, role: 'img', 'aria-label': 'Which way the panels face', class: 'compass'},
+    svg('circle', {cx: c, cy: c, r, fill: '#f8fafc', stroke: '#cbd5e1', 'stroke-width': 2}), svg('line', {x1: c, y1: c, x2: c, y2: c - r, stroke: '#16a34a', 'stroke-width': 2, 'stroke-dasharray': '3 5'}));
+  for (const [l, a] of [['N', 0], ['E', 90], ['S', 180], ['W', 270]]) { const t = a * Math.PI / 180; comp.append(svg('text', {x: c + Math.sin(t) * (r + 14), y: c - Math.cos(t) * (r + 14) + 5, 'font-size': 13, 'font-weight': 700, 'text-anchor': 'middle', fill: l === 'N' ? '#b91c1c' : '#334155'}, l)); }
+  (p.arrays || []).forEach((a, k) => { const t = n(a.az) * Math.PI / 180, len = r * (0.45 + 0.55 * n(a.kwp) / maxK), col = COLOURS[k % COLOURS.length];
+    comp.append(svg('line', {x1: c, y1: c, x2: c + Math.sin(t) * len, y2: c - Math.cos(t) * len, stroke: col, 'stroke-width': 6, 'stroke-linecap': 'round'}),
+      svg('circle', {cx: c + Math.sin(t) * len, cy: c - Math.cos(t) * len, r: 10, fill: '#fff', stroke: col, 'stroke-width': 2}),
+      svg('text', {x: c + Math.sin(t) * len, y: c - Math.cos(t) * len + 4, 'font-size': 11, 'font-weight': 700, 'text-anchor': 'middle', fill: '#0f172a'}, String(k + 1))); });
+  const list = el('ul', {class: 'arrays'}, (p.arrays || []).map((a, k) => el('li', {}, el('span', {class: 'sw', style: `background:${COLOURS[k % COLOURS.length]}`}),
+    `Array ${k + 1}: ${n(a.n)} panel${n(a.n) === 1 ? '' : 's'}, ${n(a.kwp).toFixed(2)} kWp, facing ${facing(a.az)} at ${n(a.tilt)}°. About ${n(a.kwh).toLocaleString('en-NZ')} kWh a year${a.ofBest ? ` (${n(a.ofBest)}% of the best for this site)` : ''}.`)));
+  return el('section', {class: 'card prod'}, el('h2', {}, 'What your system will produce'),
+    meta([['Solar panels', `${n(p.kwp).toFixed(2)} kWp`], ['Inverter output', p.acKw ? `${n(p.acKw).toFixed(1)} kW` : ''], ['Yearly production', `About ${n(p.annual).toLocaleString('en-NZ')} kWh`]]),
+    el('h3', {}, 'Month by month (kWh)'), chart,
+    el('div', {class: 'dir'}, comp, el('div', {}, el('h3', {}, 'Which way the panels face'), list, el('p', {class: 'small muted'}, `The best for this site is facing north at about ${n(p.bestTilt)}° (the green dashed line).`))),
+    el('p', {class: 'small muted'}, 'An estimate from long-term sunshine records for your area. Actual production depends on the weather and shading.'));
 }
 // A signature pad: the drawn line becomes path data (M/L commands and numbers only).
 function signaturePad() {
@@ -185,6 +224,7 @@ function render(r) {
     : [['To', d.customer.name], ['Address', d.customer.address], ['Date', day(d.issuedAt)], ['Due', day(d.dueAt)]]),
     d.intro ? el('p', {class: 'pre'}, d.intro) : null));
   kids.push(el('section', {class: 'card'}, el('h2', {}, isQ ? 'Price' : 'Details'), linesTable(d, t)));
+  if (isQ && d.production) { const pc = productionCard(d.production); if (pc) kids.push(pc); }
   if (d.terms) kids.push(el('section', {class: 'card'}, el('h2', {}, 'Terms and exclusions'), el('p', {class: 'pre small'}, d.terms)));
   if (d.note) kids.push(el('section', {class: 'card'}, el('p', {class: 'pre'}, d.note)));
   if (isQ && d.deposit && d.deposit.amount) kids.push(el('section', {class: 'card'}, el('h2', {}, 'Deposit'), el('p', {}, `A ${d.deposit.pct}% deposit of ${nz(d.deposit.amount)} is due when you accept. ${d.business.name || 'The business'} will send you an invoice for it.`)));
