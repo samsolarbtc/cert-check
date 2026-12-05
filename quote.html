@@ -93,12 +93,12 @@ function payCard(d, amount) {
       el('div', {}, el('dt', {}, 'Reference'), el('dd', {}, d.ref, copy(d.ref, 'reference'))),
       amount ? el('div', {}, el('dt', {}, 'Amount'), el('dd', {}, nz(amount))) : null));
 }
-function linesTable(d) {
+function linesTable(d, tt) {
   const priced = d.kind === 'invoice' || d.showLinePrices;
   const head = el('tr', {}, el('th', {}, 'Item'), d.kind === 'quote' ? el('th', {class: 'n'}, 'Qty') : null, priced ? el('th', {class: 'n'}, d.amountsInclGst ? 'Amount incl. GST' : 'Amount') : null);
   const rows = (d.lines || []).map(l => l.heading !== undefined ? el('tr', {class: 'head'}, el('td', {colspan: 3}, l.heading))
     : el('tr', {}, el('td', {}, l.desc), d.kind === 'quote' ? el('td', {class: 'n'}, `${l.qty}${l.unit ? ' ' + l.unit : ''}`) : null, priced ? el('td', {class: 'n'}, nz(l.amount)) : null));
-  const t = d.totals || {};
+  const t = tt || d.totals || {};
   return [el('table', {}, el('thead', {}, head), el('tbody', {}, rows)),
     el('div', {class: 'tot'}, t.gstPct ? [el('div', {}, el('span', {}, 'Subtotal excl. GST'), el('span', {}, nz(t.sub))), el('div', {}, el('span', {}, `GST ${t.gstPct}%`), el('span', {}, nz(t.gst)))] : null,
       el('div', {class: 'grand'}, el('span', {}, t.gstPct ? 'Total incl. GST' : 'Total'), el('span', {}, nz(t.total))),
@@ -167,7 +167,10 @@ function decideCard(d, onDone) {
   return sec;
 }
 function render(r) {
-  const d = r.doc, isQ = d.kind === 'quote', t = d.totals || {};
+  const d = r.doc, isQ = d.kind === 'quote', t = {...(d.totals || {})};
+  // an invoice's payments and status as they are now (the business records them after sending the link)
+  if (!isQ && r.live) { t.paid = Math.round((+r.live.paid || 0) * 100) / 100; t.owing = Math.max(0, Math.round(((+t.total || 0) - t.paid) * 100) / 100); }
+  if (!isQ && r.live && r.live.status === 'void') return fail('This invoice has been cancelled', d.business && d.business.name);
   document.title = `${isQ ? 'Quote' : d.title || 'Invoice'} ${d.number} from ${d.business.name || ''}`.trim();
   $('biz').textContent = d.business.name || '';
   $('title').textContent = `${isQ ? 'Quote' : d.title || 'Invoice'} ${d.number}`;
@@ -178,12 +181,15 @@ function render(r) {
     ? [['Prepared for', d.customer.name], ['Address', d.customer.address], ['Date', day(d.issuedAt)], ['Valid until', day(d.validUntil)]]
     : [['To', d.customer.name], ['Address', d.customer.address], ['Date', day(d.issuedAt)], ['Due', day(d.dueAt)]]),
     d.intro ? el('p', {class: 'pre'}, d.intro) : null));
-  kids.push(el('section', {class: 'card'}, el('h2', {}, isQ ? 'Price' : 'Details'), linesTable(d)));
+  kids.push(el('section', {class: 'card'}, el('h2', {}, isQ ? 'Price' : 'Details'), linesTable(d, t)));
   if (d.terms) kids.push(el('section', {class: 'card'}, el('h2', {}, 'Terms and exclusions'), el('p', {class: 'pre small'}, d.terms)));
   if (d.note) kids.push(el('section', {class: 'card'}, el('p', {class: 'pre'}, d.note)));
   if (isQ && d.deposit && d.deposit.amount) kids.push(el('section', {class: 'card'}, el('h2', {}, 'Deposit'), el('p', {}, `A ${d.deposit.pct}% deposit of ${nz(d.deposit.amount)} is due when you accept. ${d.business.name || 'The business'} will send you an invoice for it.`)));
-  if (!isQ) kids.push(payCard(d, t.owing || t.total));
-  if (isQ && !r.decision) kids.push(decideCard(d, res => { r.decision = res.decision; r.decidedAt = res.decidedAt; r.decidedName = res.decidedName; render(r); scrollTo({top: 0, behavior: 'smooth'}); }));
+  if (!isQ) kids.push(t.paid > 0 && t.owing <= 0 ? el('div', {class: 'note good', role: 'status'}, 'Paid in full. Thank you.') : payCard(d, t.owing));
+  const today = new Date().toLocaleDateString('en-CA');  // YYYY-MM-DD, local
+  const lapsed = isQ && !r.decision && /^\d{4}-\d{2}-\d{2}$/.test(d.validUntil || '') && d.validUntil < today;
+  if (lapsed) kids.push(el('div', {class: 'note info', role: 'status'}, `This quote was valid until ${day(d.validUntil)}. Please contact ${d.business.name || 'the business'} for an up to date quote.`));
+  if (isQ && !r.decision && !lapsed) kids.push(decideCard(d, res => { r.decision = res.decision; r.decidedAt = res.decidedAt; r.decidedName = res.decidedName; render(r); scrollTo({top: 0, behavior: 'smooth'}); }));
   kids.push(el('section', {class: 'card'}, el('h2', {}, d.business.name || ''), meta([['Phone', d.business.phone], ['Email', d.business.email], ['Address', d.business.address], ['GST number', d.business.gstNo]])));
   kids.push(el('div', {class: 'row noprint'}, el('button', {type: 'button', onclick: () => print()}, 'Print or save as PDF')));
   main.replaceChildren(...kids.filter(Boolean));
