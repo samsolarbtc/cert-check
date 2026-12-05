@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en-NZ">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Your quote</title>
+<!-- A quote or invoice sent to a customer from Signed Off. The link's code is after the # (so it never reaches this web
+     host); the page asks the business's Supabase database for the document with it (shared_doc), and a quote can be
+     accepted (name and signature) or declined (decide_quote). Nothing else is reachable with the link. Text from the
+     document is only ever put on the page as text, never as markup. Source: app/share.html in the Signed Off repo. -->
+<style>
+  :root{color-scheme:light dark;--ink:light-dark(#0f172a,#e5edf5);--muted:light-dark(#526075,#9fb0c3);--line:light-dark(#dde3ea,#2b3a4d);--card:light-dark(#fff,#16212f);--bg:light-dark(#f2f5f8,#0d151f);
+    --navy:#1e3a5f;--teal:#0e7490;--good:light-dark(#0f6b47,#5fd3a1);--bad:light-dark(#a3192e,#ff8a9a)}
+  *{box-sizing:border-box}
+  body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+  header.band{background:linear-gradient(135deg,#1e3a5f,#0891b2);color:#fff;padding:22px 20px 26px}
+  header.band .wrap{max-width:760px;margin:0 auto}
+  header.band p{margin:0;opacity:.9;font-size:14px}
+  header.band h1{margin:4px 0 2px;font-size:26px;line-height:1.2}
+  main{max-width:760px;margin:-14px auto 40px;padding:0 14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:14px}
+  h2{font-size:18px;margin:0 0 10px}
+  .meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:4px 18px;margin:0}
+  .meta div{display:flex;gap:8px}.meta dt{color:var(--muted);min-width:96px}.meta dd{margin:0;font-weight:600}
+  table{width:100%;border-collapse:collapse;font-size:15px}
+  th{text-align:left;color:var(--muted);font-weight:600;font-size:13px;border-bottom:1px solid var(--line);padding:6px 4px}
+  td{padding:8px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+  td.n,th.n{text-align:right;white-space:nowrap}
+  tr.head td{font-weight:700;padding-top:14px;border-bottom:none}
+  .tot{margin:12px 0 0 auto;max-width:320px}.tot div{display:flex;justify-content:space-between;padding:3px 0}.tot .grand{font-size:19px;font-weight:700;border-top:2px solid var(--ink);margin-top:4px;padding-top:6px}
+  .pre{white-space:pre-wrap}
+  .muted{color:var(--muted)}.small{font-size:14px}
+  label{display:block;font-weight:600;margin:12px 0 4px}
+  input[type=text],textarea{width:100%;font:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+  .sig{position:relative;border:2px dashed var(--line);border-radius:10px;background:light-dark(#fbfcfd,#101a26);height:170px;touch-action:none}
+  .sig canvas{width:100%;height:100%;display:block;cursor:crosshair}
+  .sig span{position:absolute;left:12px;bottom:8px;color:var(--muted);font-size:13px;pointer-events:none}
+  .check{display:flex;gap:10px;align-items:flex-start;font-weight:400;margin-top:14px}.check input{width:22px;height:22px;margin-top:1px;flex:none}
+  button{font:inherit;font-weight:600;border-radius:10px;padding:12px 18px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;min-height:46px}
+  button.pri{background:var(--teal);border-color:var(--teal);color:#fff}
+  button.big{width:100%;font-size:17px;margin-top:14px}
+  button:disabled{opacity:.55;cursor:not-allowed}
+  button.link{border:none;background:none;color:var(--teal);padding:8px 0;min-height:0;text-decoration:underline}
+  :focus-visible{outline:3px solid #f2b705;outline-offset:2px}
+  .note{border-radius:10px;padding:14px 16px;margin-bottom:14px;font-weight:600}
+  .note.good{background:light-dark(#e3f6ec,#123326);color:var(--good)}.note.bad{background:light-dark(#fde8eb,#3a1820);color:var(--bad)}.note.info{background:light-dark(#e4f3f8,#122b36)}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .pay dd{font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .copy{padding:4px 10px;min-height:32px;font-size:13px}
+  footer{max-width:760px;margin:0 auto 30px;padding:0 14px;color:var(--muted);font-size:13px}
+  @media print{header.band{background:none;color:#000;padding:0}main{margin:0}.noprint{display:none!important}.card{border:none;padding:0}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap"><p id="biz"></p><h1 id="title">Loading…</h1><p id="sub"></p></div></header>
+<main id="main" aria-live="polite"></main>
+<footer class="noprint">Sent with Signed Off. Questions about this document? Contact the business above.</footer>
+<script>
+'use strict';
+// The Signed Off database (the publishable key only identifies the project; what it can reach is set by the database).
+const DB = {url: 'https://sdtyitaisbjjviebmygl.supabase.co', key: 'sb_publishable_J89t6Xeg2GcN_is5PZ4rjw_IYn5ed4_'};
+const code = (location.hash.match(/(?:^#|&)c=([A-Za-z0-9_-]{32,200})/) || [])[1] || '';
+const $ = id => document.getElementById(id);
+const nz = v => (Math.round((+v || 0) * 100) / 100).toLocaleString('en-NZ', {style: 'currency', currency: 'NZD'});
+const day = s => { if (!s) return ''; const d = new Date(String(s).length > 10 ? s : s + 'T12:00:00'); return isNaN(d) ? '' : d.toLocaleDateString('en-NZ', {day: 'numeric', month: 'long', year: 'numeric'}); };
+// build elements from text only
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) { if (v === null || v === undefined || v === false) continue; if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? '' : v); }
+  for (const k of kids.flat()) if (k !== null && k !== undefined && k !== false) e.append(k instanceof Node ? k : String(k));
+  return e;
+}
+async function rpc(fn, body) {
+  const r = await fetch(`${DB.url}/rest/v1/rpc/${fn}`, {method: 'POST', headers: {apikey: DB.key, Authorization: 'Bearer ' + DB.key, 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const t = await r.text(); let j = null; try { j = t ? JSON.parse(t) : null; } catch (e) {}
+  if (!r.ok) throw new Error((j && j.message) || 'Something went wrong. Please try again.');
+  return j;
+}
+function fail(msg, biz) {
+  $('title').textContent = msg; $('biz').textContent = biz || ''; $('sub').textContent = '';
+  $('main').replaceChildren(el('div', {class: 'card'}, el('p', {}, biz ? `Please contact ${biz} for a new link.` : 'Please check the link you were sent, or ask the business to send it again.')));
+}
+function meta(rows) { return el('dl', {class: 'meta'}, rows.filter(r => r[1]).map(([k, v]) => el('div', {}, el('dt', {}, k), el('dd', {}, v)))); }
+function payCard(d, amount) {
+  if (!d.payTo) return null;
+  const copy = (txt, what) => el('button', {class: 'copy noprint', type: 'button', onclick: async e => { try { await navigator.clipboard.writeText(txt); e.target.textContent = 'Copied'; } catch (x) { e.target.textContent = 'Select and copy'; } }, 'aria-label': 'Copy ' + what}, 'Copy');
+  return el('section', {class: 'card pay'}, el('h2', {}, 'How to pay'),
+    el('dl', {class: 'meta'},
+      el('div', {}, el('dt', {}, 'Account name'), el('dd', {}, d.payTo.name || d.business.name)),
+      el('div', {}, el('dt', {}, 'Account'), el('dd', {}, d.payTo.account, copy(d.payTo.account, 'account number'))),
+      el('div', {}, el('dt', {}, 'Reference'), el('dd', {}, d.ref, copy(d.ref, 'reference'))),
+      amount ? el('div', {}, el('dt', {}, 'Amount'), el('dd', {}, nz(amount))) : null));
+}
+function linesTable(d) {
+  const priced = d.kind === 'invoice' || d.showLinePrices;
+  const head = el('tr', {}, el('th', {}, 'Item'), d.kind === 'quote' ? el('th', {class: 'n'}, 'Qty') : null, priced ? el('th', {class: 'n'}, d.amountsInclGst ? 'Amount incl. GST' : 'Amount') : null);
+  const rows = (d.lines || []).map(l => l.heading !== undefined ? el('tr', {class: 'head'}, el('td', {colspan: 3}, l.heading))
+    : el('tr', {}, el('td', {}, l.desc), d.kind === 'quote' ? el('td', {class: 'n'}, `${l.qty}${l.unit ? ' ' + l.unit : ''}`) : null, priced ? el('td', {class: 'n'}, nz(l.amount)) : null));
+  const t = d.totals || {};
+  return [el('table', {}, el('thead', {}, head), el('tbody', {}, rows)),
+    el('div', {class: 'tot'}, t.gstPct ? [el('div', {}, el('span', {}, 'Subtotal excl. GST'), el('span', {}, nz(t.sub))), el('div', {}, el('span', {}, `GST ${t.gstPct}%`), el('span', {}, nz(t.gst)))] : null,
+      el('div', {class: 'grand'}, el('span', {}, t.gstPct ? 'Total incl. GST' : 'Total'), el('span', {}, nz(t.total))),
+      d.kind === 'invoice' && t.paid ? [el('div', {}, el('span', {}, 'Paid'), el('span', {}, nz(t.paid))), el('div', {class: 'grand'}, el('span', {}, 'Owing'), el('span', {}, nz(t.owing)))] : null)];
+}
+// A signature pad: the drawn line becomes path data (M/L commands and numbers only).
+function signaturePad() {
+  const box = el('div', {class: 'sig'}), cv = el('canvas', {'aria-label': 'Sign here with your finger or mouse', role: 'img'}), hint = el('span', {}, 'Sign here');
+  box.append(cv, hint);
+  let path = [], drawing = false, ctx;
+  const size = () => { const r = cv.getBoundingClientRect(), s = window.devicePixelRatio || 1; cv.width = r.width * s; cv.height = r.height * s; ctx = cv.getContext('2d'); ctx.scale(s, s); ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = getComputedStyle(document.body).color; redraw(); };
+  // points are kept in a 400 by 170 box (what the business's app shows), whatever the size of the screen
+  const pt = e => { const r = cv.getBoundingClientRect(); return [Math.round((e.clientX - r.left) / r.width * 4000) / 10, Math.round((e.clientY - r.top) / r.height * 1700) / 10]; };
+  const redraw = () => { if (!ctx) return; const r = cv.getBoundingClientRect(); ctx.clearRect(0, 0, cv.width, cv.height); ctx.beginPath(); for (const [c, x, y] of path) c === 'M' ? ctx.moveTo(x * r.width / 400, y * r.height / 170) : ctx.lineTo(x * r.width / 400, y * r.height / 170); ctx.stroke(); };
+  cv.addEventListener('pointerdown', e => { drawing = true; cv.setPointerCapture(e.pointerId); const [x, y] = pt(e); path.push(['M', x, y]); hint.hidden = true; e.preventDefault(); });
+  cv.addEventListener('pointermove', e => { if (!drawing) return; const [x, y] = pt(e); path.push(['L', x, y]); redraw(); });
+  const end = () => { drawing = false; box.dispatchEvent(new Event('change')); };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  setTimeout(size, 0); addEventListener('resize', size);
+  return {box, clear: () => { path = []; hint.hidden = false; redraw(); box.dispatchEvent(new Event('change')); }, data: () => path.length > 3 ? path.map(([c, x, y]) => `${c}${x} ${y}`).join(' ') : ''};
+}
+function decided(r, d) {
+  const acc = r.decision === 'accepted';
+  return el('div', {class: 'note ' + (acc ? 'good' : 'info'), role: 'status'},
+    acc ? `Accepted by ${r.decidedName} on ${day(r.decidedAt)}. Thank you. ${d.business.name || 'The business'} will be in touch to book the work.`
+      : `Declined by ${r.decidedName} on ${day(r.decidedAt)}. Thanks for letting ${d.business.name || 'the business'} know.`);
+}
+function decideCard(d, onDone) {
+  const sec = el('section', {class: 'card noprint', id: 'decide'});
+  const show = mode => {
+    const err = el('p', {class: 'note bad', role: 'alert', hidden: true});
+    const name = el('input', {type: 'text', id: 'nm', autocomplete: 'name', value: d.customer.name || ''});
+    if (mode === 'accept') {
+      const pad = signaturePad(), typed = el('input', {type: 'checkbox', id: 'typed'}), ok = el('input', {type: 'checkbox', id: 'agree'});
+      const btn = el('button', {class: 'pri big', type: 'button'}, 'Accept quote');
+      const ready = () => { btn.disabled = !(name.value.trim().length >= 2 && ok.checked && (typed.checked || pad.data())); };
+      [name, ok, typed].forEach(x => x.addEventListener('input', ready)); ok.addEventListener('change', ready); typed.addEventListener('change', () => { pad.box.hidden = typed.checked; ready(); }); pad.box.addEventListener('change', ready);
+      btn.addEventListener('click', async () => {
+        btn.disabled = true; btn.textContent = 'Sending…'; err.hidden = true;
+        try { const r = await rpc('decide_quote', {code, decision: 'accepted', name: name.value.trim(), signature: typed.checked ? 'typed' : pad.data(), note: null}); onDone(r); }
+        catch (e) { err.textContent = e.message; err.hidden = false; btn.textContent = 'Accept quote'; ready(); }
+      });
+      ready();
+      sec.replaceChildren(el('h2', {}, 'Accept this quote'),
+        el('label', {for: 'nm'}, 'Your full name'), name,
+        el('label', {}, 'Your signature'), pad.box,
+        el('div', {class: 'row'}, el('button', {class: 'link', type: 'button', onclick: pad.clear}, 'Clear signature')),
+        el('label', {class: 'check', for: 'typed'}, typed, el('span', {}, 'I can’t sign on this screen: use my typed name as my signature')),
+        el('label', {class: 'check', for: 'agree'}, ok, el('span', {}, `I accept quote ${d.number}${d.totals ? ` for ${nz(d.totals.total)}` : ''} and its terms, and I’m authorised to accept it.`)),
+        err, btn, el('button', {class: 'link', type: 'button', onclick: () => show('decline')}, 'No thanks, decline this quote'));
+    } else {
+      const why = el('textarea', {id: 'why', rows: 3, maxlength: 1000});
+      const btn = el('button', {class: 'big', type: 'button'}, 'Decline quote');
+      btn.addEventListener('click', async () => {
+        if (name.value.trim().length < 2) { err.textContent = 'Please type your full name.'; err.hidden = false; return; }
+        btn.disabled = true; err.hidden = true;
+        try { const r = await rpc('decide_quote', {code, decision: 'declined', name: name.value.trim(), signature: null, note: why.value.trim() || null}); onDone(r); }
+        catch (e) { err.textContent = e.message; err.hidden = false; btn.disabled = false; }
+      });
+      sec.replaceChildren(el('h2', {}, 'Decline this quote'), el('label', {for: 'nm'}, 'Your full name'), name,
+        el('label', {for: 'why'}, 'Anything you’d like them to know? (optional)'), why, err, btn,
+        el('button', {class: 'link', type: 'button', onclick: () => show('accept')}, 'Back to accepting the quote'));
+    }
+  };
+  show('accept');
+  return sec;
+}
+function render(r) {
+  const d = r.doc, isQ = d.kind === 'quote', t = d.totals || {};
+  document.title = `${isQ ? 'Quote' : d.title || 'Invoice'} ${d.number} from ${d.business.name || ''}`.trim();
+  $('biz').textContent = d.business.name || '';
+  $('title').textContent = `${isQ ? 'Quote' : d.title || 'Invoice'} ${d.number}`;
+  $('sub').textContent = d.customer.address || d.customer.name || '';
+  const main = $('main'), kids = [];
+  if (isQ && r.decision) kids.push(decided(r, d));
+  kids.push(el('section', {class: 'card'}, meta(isQ
+    ? [['Prepared for', d.customer.name], ['Address', d.customer.address], ['Date', day(d.issuedAt)], ['Valid until', day(d.validUntil)]]
+    : [['To', d.customer.name], ['Address', d.customer.address], ['Date', day(d.issuedAt)], ['Due', day(d.dueAt)]]),
+    d.intro ? el('p', {class: 'pre'}, d.intro) : null));
+  kids.push(el('section', {class: 'card'}, el('h2', {}, isQ ? 'Price' : 'Details'), linesTable(d)));
+  if (d.terms) kids.push(el('section', {class: 'card'}, el('h2', {}, 'Terms and exclusions'), el('p', {class: 'pre small'}, d.terms)));
+  if (d.note) kids.push(el('section', {class: 'card'}, el('p', {class: 'pre'}, d.note)));
+  if (isQ && d.deposit && d.deposit.amount) kids.push(el('section', {class: 'card'}, el('h2', {}, 'Deposit'), el('p', {}, `A ${d.deposit.pct}% deposit of ${nz(d.deposit.amount)} is due when you accept. ${d.business.name || 'The business'} will send you an invoice for it.`)));
+  if (!isQ) kids.push(payCard(d, t.owing || t.total));
+  if (isQ && !r.decision) kids.push(decideCard(d, res => { r.decision = res.decision; r.decidedAt = res.decidedAt; r.decidedName = res.decidedName; render(r); scrollTo({top: 0, behavior: 'smooth'}); }));
+  kids.push(el('section', {class: 'card'}, el('h2', {}, d.business.name || ''), meta([['Phone', d.business.phone], ['Email', d.business.email], ['Address', d.business.address], ['GST number', d.business.gstNo]])));
+  kids.push(el('div', {class: 'row noprint'}, el('button', {type: 'button', onclick: () => print()}, 'Print or save as PDF')));
+  main.replaceChildren(...kids.filter(Boolean));
+}
+(async () => {
+  if (!code) return fail('This link isn’t complete');
+  try {
+    const r = await rpc('shared_doc', {code});
+    if (!r) return fail('This link isn’t right');
+    if (r.status === 'stopped') return fail(r.kind === 'quote' ? 'This quote has been withdrawn' : 'This link has been stopped', r.business && r.business.name);
+    if (r.status === 'expired') return fail('This link has expired', r.business && r.business.name);
+    render(r);
+  } catch (e) { fail('Couldn’t open this. Check your connection and try again.'); }
+})();
+</script>
+</body>
+</html>
