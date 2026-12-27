@@ -49,7 +49,7 @@ export async function signingKey(who = 'me') {
 
 // ---- payload ----
 // Short keys keep the QR small enough to scan off a printed page.
-export const PAYLOAD_KEYS = {v: 'Format', t: 'Certificate', n: 'Number', d: 'Issued', a: 'Location', w: 'Work', i: 'Issued by', r: 'Registration', c: 'Company', s: 'Result'};
+export const PAYLOAD_KEYS = {v: 'Format', t: 'Certificate', n: 'Number', d: 'Issued', a: 'Location', w: 'Work', i: 'Issued by', r: 'Registration', e: 'Employer licence', c: 'Company', s: 'Result'};
 export async function signPayload(payload, key) {
   const body = b64u(enc.encode(JSON.stringify(payload)));
   const sig = new Uint8Array(await crypto.subtle.sign(SIG, key.privateKey, enc.encode(body)));

@@ -25,7 +25,8 @@
     <textarea id="paste" aria-label="Certificate code"></textarea>
     <p><button id="check">Check</button></p>
   </details>
-  <p class="muted" style="margin-top:28px">What this proves: the details below were signed with the key shown, and haven't been changed since. Ask the electrician which key is theirs if you want to be sure who issued it. It doesn't replace the WorkSafe high-risk database for inspected work.</p>
+  <p class="box"><strong>This can't tell you if it was later voided.</strong> Ask the electrician or business that issued it if it still stands.</p>
+  <p class="muted">What this proves: the details below were signed with the key shown, and haven't been changed since. Ask the electrician which key is theirs if you want to be sure who issued it. It doesn't replace the WorkSafe high-risk database for inspected work.</p>
 </main>
 <script type="module">
   import { verifyToken, tokenFromUrl, PAYLOAD_KEYS } from './js/certsign.js';
@@ -36,7 +37,7 @@
     if (!token) { out.append(el('div', {className: 'box'}, el('p', {textContent: 'Scan the QR code on a certificate to check it.'}))); return; }
     const r = await verifyToken(token);
     const box = el('div', {className: 'box ' + (r.ok ? 'ok' : 'no')});
-    box.append(el('h2', {textContent: r.ok ? 'Genuine: these are the details as signed' : 'This code does not check out'}));
+    box.append(el('h2', {textContent: r.ok ? 'Unchanged: these are the details as they were signed' : 'This code does not check out'}));
     if (!r.ok) box.append(el('p', {textContent: r.reason + ' Don\'t rely on the certificate until you\'ve spoken to the electrician who issued it.'}));
     if (r.payload) {
       const dl = el('dl');
@@ -45,7 +46,7 @@
       box.append(dl);
       if (r.payload.r) {
         // the electrician's registration on the EWRB public register (search link, same as the app uses)
-        const q = new URLSearchParams({fname: '', mname: '', lname: '', pname: '', city: '', ltype: '', rclass: '', rnumber: String(r.payload.r), pid: '', btnSearch: 'Search'});
+        const q = new URLSearchParams({fname: '', mname: '', lname: '', pname: '', city: '', ltype: '', rclass: '', rnumber: String(r.payload.r).trim().toUpperCase().replace(/^([A-Z]+)[\s-]*(\d+)$/, '$1 $2'), pid: '', btnSearch: 'Search'});
         box.append(el('p', {}, el('a', {href: 'https://kete.mbie.govt.nz/EW/EWPRSearch/AEWPRSearch/?' + q, target: '_blank', rel: 'noopener', textContent: 'Check ' + (r.payload.i || 'the electrician') + "'s registration and licence on the EWRB public register"})));
       }
     }
