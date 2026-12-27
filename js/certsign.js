@@ -4,7 +4,8 @@
 // private half can't be copied off the device. When a certificate is issued, its key details are packed into
 // a short token, signed, and put in the QR code with the public half of the key:
 //     <payload>.<signature>.<public key>          (each base64url)
-// The check page (verify.html) works with no server: it checks the signature, so anyone scanning the QR can see
+// The check page (verify.html) then asks the server if it still stands and who issued it (public.check_cert). The rest works with
+// no server: it checks the signature, so anyone scanning the QR can see
 // the details really came from the key printed on the certificate and haven't been changed. It proves the
 // certificate matches what was issued with that key; the key's fingerprint, printed on the certificate and
 // listed in the app's Settings, ties the key to the person.
@@ -49,7 +50,7 @@ export async function signingKey(who = 'me') {
 
 // ---- payload ----
 // Short keys keep the QR small enough to scan off a printed page.
-export const PAYLOAD_KEYS = {v: 'Format', t: 'Certificate', n: 'Number', d: 'Issued', a: 'Location', w: 'Work', i: 'Issued by', r: 'Registration', e: 'Employer licence', c: 'Company', s: 'Result'};
+export const PAYLOAD_KEYS = {v: 'Format', t: 'Certificate', n: 'Number', d: 'Issued', a: 'Location', w: 'Work', i: 'Issued by', r: 'Registration', e: 'Employer licence', c: 'Company', s: 'Result', f: 'Document fingerprint'};
 export async function signPayload(payload, key) {
   const body = b64u(enc.encode(JSON.stringify(payload)));
   const sig = new Uint8Array(await crypto.subtle.sign(SIG, key.privateKey, enc.encode(body)));

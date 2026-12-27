@@ -8,9 +8,9 @@
   :root{--ink:#0f172a;--muted:#475569;--line:#e2e8f0;--good:#166534;--goodbg:#dcfce7;--bad:#991b1b;--badbg:#fee2e2}
   *{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:#f8fafc}
   main{max-width:640px;margin:0 auto;padding:24px 18px 48px}h1{font-size:22px;margin:0 0 4px}p{margin:6px 0}.muted{color:var(--muted);font-size:14px}
-  .box{border-radius:14px;padding:16px 18px;margin:18px 0;border:1px solid var(--line);background:#fff}.ok{background:var(--goodbg);border-color:#86efac}.no{background:var(--badbg);border-color:#fca5a5}
+  .box{border-radius:14px;padding:16px 18px;margin:18px 0;border:1px solid var(--line);background:#fff}.ok{background:var(--goodbg);border-color:#86efac}.no{background:var(--badbg);border-color:#fca5a5}.warn{background:#fef3c7;border-color:#fcd34d}
   .ok h2{color:var(--good)}.no h2{color:var(--bad)}h2{font-size:19px;margin:0 0 6px}
-  dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:8px 0 0}dt{color:var(--muted);font-size:14px}dd{margin:0;font-weight:600}
+  dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 14px;margin:8px 0 0}dt{color:var(--muted);font-size:14px}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
   textarea{width:100%;min-height:90px;font:14px/1.4 ui-monospace,monospace;border:1px solid #cbd5e1;border-radius:10px;padding:10px}button{font:600 15px system-ui;border:0;border-radius:10px;padding:10px 16px;background:#0f172a;color:#fff;cursor:pointer}
   code{font-size:13px;background:#f1f5f9;padding:1px 6px;border-radius:6px}
 </style>
@@ -25,18 +25,39 @@
     <textarea id="paste" aria-label="Certificate code"></textarea>
     <p><button id="check">Check</button></p>
   </details>
-  <p class="box"><strong>This can't tell you if it was later voided.</strong> Ask the electrician or business that issued it if it still stands.</p>
-  <p class="muted">What this proves: the details below were signed with the key shown, and haven't been changed since. Ask the electrician which key is theirs if you want to be sure who issued it. It doesn't replace the WorkSafe high-risk database for inspected work.</p>
+  <p class="box" id="cant" hidden><strong>This can't tell you if it was later voided.</strong> Ask the electrician or business that issued it if it still stands.</p>
+  <p class="muted">What this proves: the details were signed with the key shown, and haven't been changed since. <span id="match" hidden>The code holds a summary. To check the whole certificate, match its document fingerprint to the one printed on yours.</span> It doesn't replace the WorkSafe high-risk database for inspected work.</p>
 </main>
 <script type="module">
   import { verifyToken, tokenFromUrl, PAYLOAD_KEYS } from './js/certsign.js';
   const out = document.getElementById('result');
   const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); Object.assign(e, attrs); for (const k of kids) e.append(k); return e; };
+  // Signed Off's own records, asked with the whole code: who issued it, and if it still stands. The key only names the project;
+  // the answer is worked out by public.check_cert, which gives nothing without the certificate's code.
+  const API = 'https://sdtyitaisbjjviebmygl.supabase.co/rest/v1/rpc/check_cert', KEY = 'sb_publishable_J89t6Xeg2GcN_is5PZ4rjw_IYn5ed4_';
+  const day = t => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleDateString('en-NZ', {day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Pacific/Auckland'}); };
+  async function ask(token) {
+    const stop = new AbortController(), t = setTimeout(() => stop.abort(), 10000);
+    try { const r = await fetch(API, {method: 'POST', headers: {apikey: KEY, 'content-type': 'application/json'}, body: JSON.stringify({code: token}), signal: stop.signal}); if (!r.ok) return null; const j = await r.json(); return j && typeof j.found === 'boolean' ? j : null; }
+    catch (e) { return null; } finally { clearTimeout(t); }
+  }
+  // what the records say, as [kind, heading, ...lines]
+  function standing(j) {
+    if (!j) return ['warn', 'We couldn\'t check if it has been voided', 'Check your connection and try again, or ask the electrician or business that issued it if it still stands.'];
+    if (!j.found) return ['warn', 'It isn\'t in Signed Off\'s records', 'It may have been made without an online account. Ask the electrician or business named on it if it\'s theirs and still stands before you rely on it.'];
+    const who = [j.signer, j.business].filter(Boolean).join(', ');
+    if (j.status === 'voided') return ['no', 'This certificate has been voided', `${j.business || 'The business'} voided it${day(j.voidedAt) ? ' on ' + day(j.voidedAt) : ''}. Don't rely on it.${j.replacedBy ? ` Ask them for the one that replaced it, ${j.replacedBy}.` : ''}`];
+    return j.status === 'part' ? ['warn', 'Only the CoC part has been signed', `Issued by ${who}. The connection part isn't signed yet, so this doesn't say it's safe to use.`]
+      : ['ok', 'This certificate still stands', `Signed Off's records show it was issued by ${who} and hasn't been voided. We don't check that people are who they say they are, so look them up on the EWRB register too.`];
+  }
+  let turn = 0;
   async function show(token) {
+    const me = ++turn;
+    document.getElementById('cant').hidden = document.getElementById('match').hidden = true;
     out.textContent = '';
     if (!token) { out.append(el('div', {className: 'box'}, el('p', {textContent: 'Scan the QR code on a certificate to check it.'}))); return; }
-    const r = await verifyToken(token);
-    const box = el('div', {className: 'box ' + (r.ok ? 'ok' : 'no')});
+    const r = await verifyToken(token); if (me !== turn) return;
+    const box = el('div', {id: 'signed', className: 'box ' + (r.ok ? 'ok' : 'no')});
     box.append(el('h2', {textContent: r.ok ? 'Unchanged: these are the details as they were signed' : 'This code does not check out'}));
     if (!r.ok) box.append(el('p', {textContent: r.reason + ' Don\'t rely on the certificate until you\'ve spoken to the electrician who issued it.'}));
     if (r.payload) {
@@ -51,6 +72,12 @@
       }
     }
     out.append(box);
+    if (!r.ok) return;
+    document.getElementById('match').hidden = !r.payload.f;
+    const st = el('div', {className: 'box'}, el('p', {className: 'muted', textContent: 'Checking if it still stands…'})); st.id = 'stands'; st.setAttribute('role', 'status'); out.prepend(st);
+    const j = await ask(token); if (me !== turn) return;
+    const [kind, head, ...lines] = standing(j); st.className = 'box ' + kind; st.textContent = ''; st.append(el('h2', {textContent: head}), ...lines.filter(Boolean).map(t => el('p', {textContent: t})));
+    if (!j || !j.found) document.getElementById('cant').hidden = false;
   }
   document.getElementById('check').onclick = () => { const v = document.getElementById('paste').value.trim(); show(tokenFromUrl(v) || v); };
   const run = () => show(tokenFromUrl(location.href));
