@@ -36,6 +36,7 @@
   // the answer is worked out by public.check_cert, which gives nothing without the certificate's code.
   const API = 'https://sdtyitaisbjjviebmygl.supabase.co/rest/v1/rpc/check_cert', KEY = 'sb_publishable_J89t6Xeg2GcN_is5PZ4rjw_IYn5ed4_';
   const day = t => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleDateString('en-NZ', {day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Pacific/Auckland'}); };
+  const NAMES = {CoC: 'Certificate of Compliance', ESC: 'Electrical Safety Certificate', 'CoC + ESC': 'Certificate of Compliance and Electrical Safety Certificate', RoI: 'Record of Inspection', CoV: 'Certificate of Verification', PS3: 'Producer Statement (PS3) for emergency lighting', HVAC: 'Heat pump installation record'};
   async function ask(token) {
     const stop = new AbortController(), t = setTimeout(() => stop.abort(), 10000);
     try { const r = await fetch(API, {method: 'POST', headers: {apikey: KEY, 'content-type': 'application/json'}, body: JSON.stringify({code: token}), signal: stop.signal}); if (!r.ok) return null; const j = await r.json(); return j && typeof j.found === 'boolean' ? j : null; }
@@ -46,7 +47,7 @@
     if (!j) return ['warn', 'We couldn\'t check if it has been voided', 'Check your connection and try again, or ask the electrician or business that issued it if it still stands.'];
     if (!j.found) return ['warn', 'It isn\'t in Signed Off\'s records', 'It may have been made without an online account. Ask the electrician or business named on it if it\'s theirs and still stands before you rely on it.'];
     const who = [j.signer, j.business].filter(Boolean).join(', ');
-    if (j.status === 'voided') return ['no', 'This certificate has been voided', `${j.business || 'The business'} voided it${day(j.voidedAt) ? ' on ' + day(j.voidedAt) : ''}. Don't rely on it.${j.replacedBy ? ` Ask them for the one that replaced it, ${j.replacedBy}.` : ''}`];
+    if (j.status === 'voided') return ['no', 'This certificate has been voided', `${j.business || 'The business'} voided it${day(j.voidedAt) ? ' on ' + day(j.voidedAt) : ''}. Don't rely on it.${j.replacedBy ? ` Ask them for the one that replaced it, ${j.replacedBy}.` : ' Ask them if there is a new one.'}`];
     return j.status === 'part' ? ['warn', 'Only the CoC part has been signed', `Issued by ${who}. The connection part isn't signed yet, so this doesn't say it's safe to use.`]
       : ['ok', 'This certificate still stands', `Signed Off's records show it was issued by ${who} and hasn't been voided. We don't check that people are who they say they are, so look them up on the EWRB register too.`];
   }
@@ -62,7 +63,7 @@
     if (!r.ok) box.append(el('p', {textContent: r.reason + ' Don\'t rely on the certificate until you\'ve spoken to the electrician who issued it.'}));
     if (r.payload) {
       const dl = el('dl');
-      for (const [k, label] of Object.entries(PAYLOAD_KEYS)) { if (k === 'v' || !r.payload[k]) continue; dl.append(el('dt', {textContent: label}), el('dd', {textContent: String(r.payload[k])})); }
+      for (const [k, label] of Object.entries(PAYLOAD_KEYS)) { if (k === 'v' || !r.payload[k]) continue; dl.append(el('dt', {textContent: label}), el('dd', {textContent: k === 't' ? NAMES[r.payload[k]] || String(r.payload[k]) : k === 'd' ? day(/^\d{4}-\d\d-\d\d$/.test(r.payload[k]) ? r.payload[k] + 'T00:00:00Z' : r.payload[k]) || String(r.payload[k]) : String(r.payload[k])})); }
       if (r.keyId) dl.append(el('dt', {textContent: 'Signing key'}), el('dd', {textContent: r.keyId}));
       box.append(dl);
       if (r.payload.r) {
