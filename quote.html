@@ -111,7 +111,7 @@ function linesTable(d, tt) {
   return [el('table', {}, el('thead', {}, head), el('tbody', {}, rows)),
     el('div', {class: 'tot'}, off ? [el('div', {}, el('span', {}, 'Before discount'), el('span', {}, nz(off.before))), el('div', {}, el('span', {}, off.name), el('span', {}, nz(-off.amount)))] : null, t.gstPct ? [el('div', {}, el('span', {}, 'Subtotal excl. GST'), el('span', {}, nz(t.sub))), el('div', {}, el('span', {}, `GST ${t.gstPct}%`), el('span', {}, nz(t.gst)))] : null,
       el('div', {class: 'grand'}, el('span', {}, t.gstPct ? 'Total incl. GST' : 'Total'), el('span', {}, nz(t.total))),
-      d.kind === 'invoice' && t.paid ? [el('div', {}, el('span', {}, 'Paid'), el('span', {}, nz(t.paid))), el('div', {class: 'grand'}, el('span', {}, 'Owing'), el('span', {}, nz(t.owing)))] : null)];
+      d.kind === 'invoice' && (t.paid || t.credited) ? [t.credited ? el('div', {}, el('span', {}, 'Credited'), el('span', {}, nz(-t.credited))) : null, t.paid ? el('div', {}, el('span', {}, 'Paid'), el('span', {}, nz(t.paid))) : null, el('div', {class: 'grand'}, el('span', {}, t.refund ? 'To be paid back to you' : 'Owing'), el('span', {}, nz(t.refund || t.owing)))] : null)];
 }
 // The production estimate: a chart of each month (each array in its own colour) and which way the arrays face. Drawn
 // from numbers only.
@@ -216,7 +216,7 @@ function decideCard(d, onDone) {
 function render(r) {
   const d = r.doc, isQ = d.kind === 'quote', t = {...(d.totals || {})};
   // an invoice's payments and status as they are now (the business records them after sending the link)
-  if (!isQ && r.live) { t.paid = Math.round((+r.live.paid || 0) * 100) / 100; t.owing = Math.max(0, Math.round(((+t.total || 0) - t.paid) * 100) / 100); }
+  if (!isQ && r.live) { const c2 = v => Math.round((+v || 0) * 100) / 100; t.credited = c2(r.live.credited ?? t.credited); t.refund = 0; t.paid = c2((+r.live.paid || 0) - t.credited); t.owing = Math.max(0, c2((+t.total || 0) - t.credited - t.paid)); if (t.credited) t.refund = Math.max(0, c2(t.credited + t.paid - (+t.total || 0))); }   // (live.paid has any credit notes in it)
   if (!isQ && r.live && r.live.status === 'void') return fail('This invoice has been cancelled', d.business && d.business.name, `You don’t need to pay it. If you have a question about it, please contact ${(d.business && d.business.name) || 'the business'}.`);
   document.title = `${isQ ? 'Quote' : d.title || 'Invoice'} ${d.number} from ${d.business.name || ''}`.trim();
   $('biz').textContent = d.business.name || '';
@@ -235,7 +235,7 @@ function render(r) {
   if (d.terms) kids.push(el('section', {class: 'card'}, el('h2', {}, 'Terms and exclusions'), el('p', {class: 'pre small'}, d.terms)));
   if (d.note) kids.push(el('section', {class: 'card'}, el('p', {class: 'pre'}, d.note)));
   if (isQ && d.deposit && d.deposit.amount) kids.push(el('section', {class: 'card'}, el('h2', {}, 'Deposit'), el('p', {}, `A ${d.deposit.pct}% deposit of ${nz(d.deposit.amount)} is due when you accept. ${d.business.name || 'The business'} will send you an invoice for it.`)));
-  if (!isQ) kids.push(t.paid > 0 && t.owing <= 0 ? el('div', {class: 'note good', role: 'status'}, 'Paid in full. Thank you.') : payCard(d, t.owing));
+  if (!isQ) kids.push(t.credited > 0 && t.owing <= 0 && !(t.paid > 0) ? el('div', {class: 'note good', role: 'status'}, 'Nothing to pay. This invoice has been credited in full.') : t.refund > 0 ? el('div', {class: 'note info', role: 'status'}, `You’ve paid this invoice, and ${nz(t.credited)} has been credited since, so ${nz(t.refund)} is to be paid back to you.`) : t.paid > 0 && t.owing <= 0 ? el('div', {class: 'note good', role: 'status'}, 'Paid in full. Thank you.') : payCard(d, t.owing));
   const today = new Date().toLocaleDateString('en-CA');  // YYYY-MM-DD, local
   const lapsed = isQ && !r.decision && /^\d{4}-\d{2}-\d{2}$/.test(d.validUntil || '') && d.validUntil < today;
   if (lapsed) kids.push(el('div', {class: 'note info', role: 'status'}, `This quote was valid until ${day(d.validUntil)}. Please contact ${d.business.name || 'the business'} for an up to date quote.`));
